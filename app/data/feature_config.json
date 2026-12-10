@@ -1,0 +1,78 @@
+{
+  "seed": 42,
+  "features": {
+    "Tair_mean": "°C",
+    "Tair_max": "°C",
+    "Rhair_mean": "%",
+    "CO2air_mean": "ppm",
+    "Tot_PAR_mean": "µmol/m²/s",
+    "Iglob_MJ_m2": "MJ/m²/day",
+    "Tout_mean": "°C",
+    "WC_slab1_mean": "%",
+    "WC_slab2_mean": "%",
+    "EC_slab1_mean": "dS/m"
+  },
+  "scaled_by": "processed/scaler.pkl",
+  "association_bins": {
+    "Temp": {
+      "column": "Tair_mean",
+      "edges": [
+        17.808333333333334,
+        22.73726851851852,
+        23.122800925925926,
+        25.880902777777777
+      ]
+    },
+    "Humidity": {
+      "column": "Rhair_mean",
+      "edges": [
+        64.67847222222223,
+        79.67233796296297,
+        86.95034722222222,
+        91.76631944444443
+      ]
+    },
+    "Radiation": {
+      "column": "Iglob_MJ_m2",
+      "edges": [
+        0.54689999847633,
+        3.5261999955032,
+        15.748200000685227,
+        28.4469000004029
+      ]
+    },
+    "Moisture": {
+      "column": "WC_slab1_mean",
+      "edges": [
+        78.56284722222222,
+        83.45428240740742,
+        85.80902777777779,
+        96.61527777777778
+      ]
+    },
+    "EC": {
+      "column": "EC_slab1_mean",
+      "edges": [
+        4.713888888888889,
+        5.20775462962963,
+        5.6231481481481485,
+        7.413194444444445
+      ]
+    },
+    "Irr": {
+      "column": "Irr",
+      "edges": [
+        0.1,
+        4.5,
+        6.2,
+        8.3
+      ]
+    }
+  },
+  "labels": [
+    "Low",
+    "Medium",
+    "High"
+  ],
+  "note": "Bins are data-relative terciles of Dec 2019 - May 2020, Reference team."
+}

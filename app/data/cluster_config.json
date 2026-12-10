@@ -1,0 +1,35 @@
+{
+  "features": {
+    "Tair_mean": "°C",
+    "Tair_max": "°C",
+    "Rhair_mean": "%",
+    "Iglob_MJ_m2": "MJ/m²/day",
+    "Tot_PAR_mean": "µmol/m²/s",
+    "WC_slab1_mean": "%",
+    "WC_slab2_mean": "%",
+    "EC_slab1_mean": "dS/m"
+  },
+  "k": 3,
+  "dbscan": {
+    "eps": 2.0,
+    "min_samples": 5
+  },
+  "clusters": {
+    "0": {
+      "name": "Dull, humid days",
+      "color": "#1E8E5A",
+      "desc": "Average-to-low light, humid air, medium irrigation. The largest group (winter to early May)."
+    },
+    "1": {
+      "name": "Bright spring days",
+      "color": "#E0A21B",
+      "desc": "High radiation, drier air, higher substrate EC and the highest irrigation of the season."
+    },
+    "2": {
+      "name": "Dark, wet-slab days",
+      "color": "#2D8FD5",
+      "desc": "Very low light, cooler air, very wet substrate and almost no irrigation. Mostly late December."
+    }
+  },
+  "source": "Clustering notebook (K-Means k=3 on 8 scaled features; DBSCAN eps=2.0, min_samples=5). Cluster names are descriptive labels from the notebook's interpretation."
+}

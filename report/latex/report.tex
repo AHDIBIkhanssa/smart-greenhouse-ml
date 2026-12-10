@@ -1,0 +1,749 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------ packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}          % Palatino text and math (scalable Type 1 fonts)
+\usepackage{courier}           % scalable monospaced font
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=green!35!black,citecolor=green!35!black,urlcolor=blue!50!black]{hyperref}
+
+\graphicspath{{figures/}}
+\setstretch{1.08}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\definecolor{forest}{HTML}{0B3B2C}
+\definecolor{leaf}{HTML}{1E8E5A}
+\titleformat{\section}{\Large\bfseries\color{forest}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{forest}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{forest}}{\thesubsubsection}{0.8em}{}
+\captionsetup{font=small,labelfont={bf,color=forest}}
+\newcommand{\var}[1]{{\small\texttt{\detokenize{#1}}}}
+\newcommand{\unit}[1]{\,\mathrm{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Smart Greenhouse --- ML Mini Project}
+\fancyhead[R]{\small ESI-SBA}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ------------------------------------------------------------------ document
+\begin{document}
+
+\begin{titlepage}
+\centering
+{\large\scshape \'Ecole Sup\'erieure en Informatique --- Sidi Bel Abb\`es (ESI-SBA)\par}
+\vspace{0.4cm}
+{\large Machine Learning --- Mini Project\par}
+\vspace{2.2cm}
+{\color{forest}\rule{\linewidth}{1.2pt}}\par\vspace{0.5cm}
+{\Huge\bfseries\color{forest} Smart Greenhouse\par}
+\vspace{0.4cm}
+{\LARGE Discovering Operating Patterns and Historical\\ Irrigation Behaviour with Unsupervised Learning\par}
+\vspace{0.5cm}
+{\color{forest}\rule{\linewidth}{1.2pt}}\par
+\vspace{0.9cm}
+{\large K-Means \quad DBSCAN \quad Apriori \quad FP-Growth\par}
+\vspace{2.2cm}
+\begin{minipage}{0.7\textwidth}
+\centering
+{\large\bfseries Group members}\\[6pt]
+AHDIBI Khanssa\\
+Bouras Fedoua Imane\\
+Khadraoui Ala errahmane
+\end{minipage}
+\vspace{1.6cm}
+
+{\large Supervisor: Dr.\ N.\ Dif\par}
+\vspace{0.3cm}
+{\large December 2026\par}
+\vfill
+{\small Code, models and application: see Appendix~\ref{app:repro}.\par}
+\end{titlepage}
+
+\begin{abstract}
+\noindent
+Irrigation in a commercial greenhouse is decided by growers who read climate and root-zone signals together, yet these decisions are rarely documented as explicit rules. We study one season of data from the Reference team of the Autonomous Greenhouse Challenge (second edition) with four unsupervised methods. Five-minute weather, climate and root-zone measurements are cleaned and aggregated into 153 daily observations (20 December 2019 to 24 May 2020). K-Means groups the days into three types (91, 51 and 11 days; silhouette 0.384). DBSCAN is used to isolate 12 unusual days. Apriori and FP-Growth return identical rule sets; the clearest irrigation pattern links solar radiation to irrigation level (for example, low radiation goes with low irrigation on 41 of 51 days, lift 2.05). K-Means and the rules agree that radiation is the dominant signal: the brightest cluster received on average 6.4~L/m$^2$ of irrigation per day and the darkest 0.9~L/m$^2$. The results are packaged in a Streamlit application that places a new day in these groups and rules. We stress that all findings describe co-occurrence in one greenhouse and one season; they do not establish that irrigation was optimal or that any condition causes an irrigation decision.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+% ================================================================== 1
+\section{Introduction}
+
+\subsection{Context and motivation}
+A modern greenhouse produces a continuous stream of measurements: outside weather, indoor temperature, humidity, light and CO$_2$, and the water content and salinity of the growing substrate. Growers combine these signals with experience to decide when and how much to irrigate. Those decisions are recorded as irrigation volumes, but the \emph{reasoning} behind them is not. Unsupervised learning is a natural tool to make part of that reasoning visible, because no labelled ``correct'' irrigation exists: we can only ask which operating conditions occur together and what irrigation was applied under them.
+
+\subsection{Objectives}
+The project follows the mini-project brief of the Machine Learning course (unsupervised learning on a real dataset, preprocessing, several training runs, deployment, comparative study). Concretely we want to:
+\begin{enumerate}[nosep]
+  \item prepare the greenhouse measurements into a clean, one-row-per-day table;
+  \item discover \textbf{groups of days} with similar conditions (K-Means, DBSCAN);
+  \item discover \textbf{frequent combinations} of conditions and their association with the irrigation historically applied (Apriori, FP-Growth);
+  \item compare the methods, justify which one is the best for deployment, and make it usable on new samples through a web application.
+\end{enumerate}
+
+\subsection{What this study does not claim}
+Pattern discovery is not prediction and it is not causal inference. An association between sunny days and high irrigation does not prove that sunlight \emph{makes} irrigation necessary, and historical irrigation is not automatically the crop's optimal water requirement. The application therefore reports ``what happened on similar days'' and never recommends an irrigation amount.
+
+\subsection{Organisation of the report}
+Section~\ref{sec:data} describes the dataset, Section~\ref{sec:theory} recalls the techniques, Section~\ref{sec:prep} documents the preprocessing with before/after visualisations, Section~\ref{sec:exp} presents the training runs, Section~\ref{sec:comp} compares the models and selects the best one, Section~\ref{sec:app} describes the deployed application, and Section~\ref{sec:concl} gives limitations and conclusions.
+
+% ================================================================== 2
+\section{Dataset and problem formulation}\label{sec:data}
+
+\subsection{The Autonomous Greenhouse Challenge}
+The data come from the second edition of the Autonomous Greenhouse Challenge, an international competition in which teams remotely control a greenhouse compartment with AI algorithms and are compared with a reference of commercial growers~\cite{hemming2020}. The dataset documents outdoor and indoor climate, irrigation, actuator status, resource consumption, harvest, crop parameters, fruit quality, water analyses and root-zone sensors. The greenhouse has five compartments with a total area of $96\unit{m^2}$ and a growing area of $62.5\unit{m^2}$ (data dictionary supplied with the dataset).
+
+Five teams (AICU, Automatoes, Digilog, IUA.CAAS, The Automators) and the \emph{Reference} team contributed data. We use \textbf{only the Reference team}: it represents conventional grower practice, which is what we want to call ``historical irrigation'', whereas the other teams tested their own control strategies. Comparing the teams is left as future work.
+
+\subsection{Files used}
+Table~\ref{tab:files} lists the files we use. Weather, climate and root-zone data are sampled every five minutes, while irrigation and drainage are daily totals, so the daily level is the natural common resolution.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l r X@{}}
+\toprule
+\textbf{File} & \textbf{Interval} & \textbf{Rows} & \textbf{Content used}\\
+\midrule
+\var{Weather} & 5 min & 47\,809 & outside temperature, humidity, solar radiation, wind, rain\\
+\var{GreenhouseClimate} & 5 min & 47\,809 & indoor temperature, humidity, humidity deficit, CO$_2$, total PAR, vents, cumulative irrigation\\
+\var{GrodanSens} & 5 min & 47\,809 & substrate water content, electrical conductivity (EC) and temperature (two slabs)\\
+\var{Resources} & daily & 166 & daily irrigation (\var{Irr}) and drainage (\var{Drain})\\
+\bottomrule
+\end{tabularx}
+\caption{Files used. The five-minute files cover 16 December 2019 to 30 May 2020; \var{Resources} ends on 29 May 2020.}\label{tab:files}
+\end{table}
+
+The weekly and bi-weekly files (\var{CropParameters}, \var{TomQuality}, \var{LabAnalysis}) contain only 8 to 23 rows each, and \var{Production} records harvests; they are too sparse for a daily analysis and are not used.
+
+\subsection{Variables}
+Table~\ref{tab:vars} gives the variables that reach the models, with units from the data dictionary.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+\textbf{Variable} & \textbf{Source} & \textbf{Unit} & \textbf{Meaning}\\
+\midrule
+\var{Tout}, \var{Rhout} & Weather & $^{\circ}$C, \% & outside temperature, relative humidity\\
+\var{Iglob} & Weather & W/m$^2$ & solar radiation intensity\\
+\var{Tair}, \var{Rhair} & Climate & $^{\circ}$C, \% & indoor air temperature, relative humidity\\
+\var{HumDef} & Climate & g/m$^3$ & indoor humidity deficit\\
+\var{Tot_PAR} & Climate & $\mu$mol/m$^2$/s & total PAR inside (sun and lamps)\\
+\var{WC_slab1}, \var{WC_slab2} & Grodan & \% & substrate water content (two sensors)\\
+\var{EC_slab1}, \var{EC_slab2} & Grodan & dS/m & substrate electrical conductivity\\
+\var{Irr}, \var{Drain} & Resources & L/m$^2$/day & daily irrigation and drainage (reset at midnight)\\
+\bottomrule
+\end{tabularx}
+\caption{Main variables.}\label{tab:vars}
+\end{table}
+
+\subsection{Problem formulation}
+One \emph{observation} is one greenhouse day. There are no labels. \var{Irr} and \var{Drain} are deliberately \textbf{not} used as inputs of the clustering: they are examined afterwards to interpret the groups. Using them as inputs would make the question ``which irrigation goes with which conditions'' circular.
+
+% ================================================================== 3
+\section{Theory of the techniques}\label{sec:theory}
+
+\subsection{Unsupervised learning and internal evaluation}
+In unsupervised learning the algorithm receives observations without target values and looks for structure. Since there is no ground truth, results are judged with \emph{internal} criteria (compactness and separation of clusters, support and lift of rules), with stability checks, and with interpretability: a pattern is only useful if a domain reader can describe it.
+
+\subsection{K-Means}
+Given standardised observations $x_1,\dots,x_n\in\mathbb{R}^p$ and a number of clusters $K$, K-Means~\cite{macqueen1967,lloyd1982} minimises the within-cluster sum of squares (the \emph{inertia})
+\begin{equation}
+J(C,\mu)=\sum_{k=1}^{K}\sum_{x_i\in C_k}\lVert x_i-\mu_k\rVert^{2}, \qquad \mu_k=\frac{1}{|C_k|}\sum_{x_i\in C_k}x_i .
+\end{equation}
+Lloyd's algorithm alternates two steps until the assignment no longer changes: (i) assign every point to the nearest centroid; (ii) recompute each centroid as the mean of its points. The result depends on the initial centroids, so we use the k-means++ seeding~\cite{arthur2007} and 20 random restarts, keeping the run with the lowest inertia. K-Means implicitly assumes compact, roughly spherical clusters of similar size, and it is distance-based, so variables must be put on a common scale. It assigns \emph{every} point to a cluster, including outliers.
+
+\paragraph{Choosing $K$.} The inertia decreases with $K$ and is therefore only useful through its ``elbow''. The \emph{silhouette}~\cite{rousseeuw1987} of a point $i$ is
+\begin{equation}
+s(i)=\frac{b(i)-a(i)}{\max\{a(i),\,b(i)\}}\in[-1,1],
+\end{equation}
+where $a(i)$ is the mean distance from $i$ to the other points of its cluster and $b(i)$ the mean distance to the nearest other cluster. Values near 1 mean well separated clusters, values near 0 overlapping ones. We retain the $K$ with the largest mean silhouette and check it against the elbow and the interpretability of the groups.
+
+\subsection{DBSCAN}
+DBSCAN~\cite{ester1996} defines clusters as dense regions. With a radius $\varepsilon$ and a threshold $\mathrm{MinPts}$, the neighbourhood of a point $p$ is $N_\varepsilon(p)=\{q: d(p,q)\le\varepsilon\}$. A point is a \emph{core point} if $|N_\varepsilon(p)|\ge \mathrm{MinPts}$ (the point itself counted, as in scikit-learn). A cluster is a maximal set of points connected through chains of core points; non-core points within $\varepsilon$ of a core point are \emph{border points}; all others are \emph{noise}. DBSCAN does not need the number of clusters, can find non-spherical clusters and explicitly labels outliers, but it is sensitive to $\varepsilon$ and struggles when densities differ. A practical choice of $\varepsilon$ uses the \emph{$k$-distance plot}: sort every point's distance to its $k$-th neighbour and look for the knee.
+
+DBSCAN has no \texttt{predict} method. A \emph{new} point is labelled by the usual rule: it takes the label of the nearest core sample if that sample is within $\varepsilon$, and is noise otherwise. We use this rule in the application to flag unusual days.
+
+\subsection{Association rules: Apriori and FP-Growth}
+A \emph{transaction} is a set of items; here one day is one transaction made of categorical items such as \var{Radiation_Low}. For an itemset $X$ over a database $D$ of transactions:
+\begin{align}
+\mathrm{support}(X)&=\frac{|\{T\in D: X\subseteq T\}|}{|D|},\\
+\mathrm{confidence}(X\Rightarrow Y)&=\frac{\mathrm{support}(X\cup Y)}{\mathrm{support}(X)},\\
+\mathrm{lift}(X\Rightarrow Y)&=\frac{\mathrm{confidence}(X\Rightarrow Y)}{\mathrm{support}(Y)}.
+\end{align}
+Support measures how often the pattern occurs, confidence how often $Y$ accompanies $X$, and lift compares that with chance: lift $=1$ means independence and lift $>1$ means that $X$ and $Y$ occur together more often than expected.
+
+\textbf{Apriori}~\cite{agrawal1994} exploits the downward-closure property (every subset of a frequent itemset is frequent): it builds candidate itemsets of size $k$ from the frequent ones of size $k-1$ and scans the data to count them. \textbf{FP-Growth}~\cite{han2000} compresses the database into a prefix tree (the FP-tree) in two scans and mines it recursively without generating candidates. Both return exactly the same frequent itemsets; they differ in cost, which matters on large databases or very low supports (Table~\ref{tab:aprfp}).
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+ & \textbf{Apriori} & \textbf{FP-Growth}\\
+\midrule
+Strategy & builds candidates layer by layer & compresses data into an FP-tree\\
+Data scans & one per layer & two in total\\
+Candidate generation & yes, many candidates tested & none\\
+Best suited to & small data, easy to explain & large data, low supports\\
+\bottomrule
+\end{tabularx}
+\caption{Apriori versus FP-Growth.}\label{tab:aprfp}
+\end{table}
+
+\subsection{PCA for visualisation}
+Principal component analysis~\cite{jolliffe2002} projects standardised data onto the orthogonal directions of largest variance. We use the first two components only to \emph{draw} clusters. A good-looking projection is not evidence that clusters are valid, and distances in the plot are not distances in the original space.
+
+% ================================================================== 4
+\section{Data preprocessing}\label{sec:prep}
+
+All preprocessing is performed in a reproducible notebook (\texttt{01\_Data\_Preprocessing}). The raw files are never modified.
+
+\subsection{Loading and timestamps}
+Timestamps are stored as Excel serial numbers (for instance, 43815 is 16 December 2019) and are converted to dates and rounded to five minutes. The climate file stores missing values as the text \texttt{" NaN"}, so many columns are first read as strings and are converted to numbers with invalid entries set to missing. The three five-minute files have 47\,809 rows with a regular five-minute step and no duplicate timestamps.
+
+\subsection{Sensor faults}
+Only physically impossible values are removed; legitimate extremes are kept. Table~\ref{tab:faults} lists the rules.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l c r X@{}}
+\toprule
+\textbf{Variable} & \textbf{Valid range} & \textbf{Set to missing} & \textbf{Reason}\\
+\midrule
+\var{Rhair} & 0--100 \% & 3 & humidity cannot leave this range\\
+\var{CO2air} & 200--2000 ppm & 2 & $-499$ is a fault code\\
+\var{Tair} & 5--45 $^{\circ}$C & 2 & heated greenhouse; isolated glitches\\
+\var{pH_drain_PC} & 3--9 & 5 & value 0 means the sensor was off\\
+\bottomrule
+\end{tabularx}
+\caption{Sensor-fault rules and their effect.}\label{tab:faults}
+\end{table}
+
+\subsection{Missing values}
+Gaps of at most three consecutive readings (15 minutes) are linearly interpolated. Longer gaps are left missing and handled at the aggregation stage: we do not invent data over long gaps.
+
+\subsection{Aggregation to daily values}
+Five-minute measurements are aggregated \emph{before} joining the daily table, never the other way round (repeating a daily value on 288 rows would give it an artificial weight). Table~\ref{tab:agg} summarises the daily features.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Variable type} & \textbf{Daily summaries}\\
+\midrule
+Temperatures (outside, inside) & mean, minimum, maximum\\
+Relative humidity & mean (inside also minimum, maximum)\\
+Humidity deficit, total PAR & mean, maximum\\
+Solar radiation & mean, maximum and the daily exposure $H$ below\\
+Substrate water content & mean, minimum, maximum (each slab)\\
+Substrate EC and temperature & mean\\
+Irrigation, drainage & value of the \var{Resources} file (already a daily total)\\
+\bottomrule
+\end{tabularx}
+\caption{Daily aggregation rules.}\label{tab:agg}
+\end{table}
+
+Two details matter. First, \var{Iglob} is an \emph{intensity} (W/m$^2$): a daily mean is not a daily exposure. The exposure is the sum over the 288 readings, each representing 300~s (after the 15-minute interpolation of Section~\ref{sec:prep}, so that a short gap does not lower the total):
+\begin{equation}
+H=\frac{300}{10^{6}}\sum_{t=1}^{288} I_{\mathrm{glob}}(t)\quad[\mathrm{MJ/m^2/day}] .
+\end{equation}
+Second, \var{Irr} and \var{Drain} are cumulative within a day and reset at midnight, so they are \emph{not} summed again. As a consistency check, the end-of-day value of the climate file's cumulative irrigation counter correlates at $0.992$ with \var{Resources.Irr}.
+
+\subsection{Keeping complete days}
+A day is kept only if each sensor group has at least 90\,\% of its 288 readings. This removes 13 of the 166 days: 16--19 December (sensor start-up), 24 and 25 February, 9 March and 22 April (recording gaps), and 25--29 May (the root-zone record ends on 26 May). The final table has \textbf{153 days} (20 December 2019 to 24 May 2020), 40 columns, and no missing value. Table~\ref{tab:stats} gives its main statistics.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+\textbf{Daily variable} & \textbf{Mean} & \textbf{Std} & \textbf{Min} & \textbf{Max}\\
+\midrule
+Air temperature, mean ($^{\circ}$C) & 22.79 & 1.04 & 17.81 & 25.88\\
+Air humidity, mean (\%) & 82.44 & 6.56 & 64.68 & 91.77\\
+Solar radiation (MJ/m$^2$/day) & 10.48 & 9.07 & 0.55 & 28.45\\
+Substrate water content, slab 1 (\%) & 85.35 & 3.68 & 78.56 & 96.62\\
+Substrate EC, slab 1 (dS/m) & 5.49 & 0.53 & 4.71 & 7.41\\
+Irrigation (L/m$^2$/day) & 4.93 & 2.09 & 0.10 & 8.30\\
+Drainage (L/m$^2$/day) & 2.23 & 1.40 & 0.00 & 5.20\\
+\bottomrule
+\end{tabular}
+\caption{Summary of the final daily table (153 days).}\label{tab:stats}
+\end{table}
+
+\subsection{Visualisation before and after cleaning}
+Figure~\ref{fig:beforeafter} shows the effect of the fault rules on four variables: negative humidities, the $-499$ CO$_2$ readings and implausible temperatures disappear while the bulk of each distribution is unchanged. Figure~\ref{fig:irrdrain} shows the resulting daily irrigation and drainage: irrigation rises from almost nothing in December to about $8\unit{L/m^2}$ in spring, and drainage follows it.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{before_after_hist.png}
+\caption{Distributions before (top, blue) and after (bottom, green) the fault rules.}\label{fig:beforeafter}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{irr_drain_daily.png}
+\caption{Daily irrigation and drainage of the Reference team after cleaning.}\label{fig:irrdrain}
+\end{figure}
+
+\subsection{Feature selection and scaling for clustering}
+Ten candidate daily features were examined (Figure~\ref{fig:corr}). Two pairs are almost duplicates: \var{HumDef_mean} and \var{Rhair_mean} ($r=-0.97$), and \var{EC_slab2_mean} and \var{EC_slab1_mean} ($r=0.96$). One variable of each pair was dropped, which leaves the eight features of Table~\ref{tab:feat}. With only 153 days, a small feature set is also safer for distance-based methods.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{corr_features.png}
+\caption{Correlation of the candidate clustering features.}\label{fig:corr}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Feature} & \textbf{Unit} & \textbf{Meaning}\\
+\midrule
+\var{Tair_mean}, \var{Tair_max} & $^{\circ}$C & daily mean and maximum air temperature\\
+\var{Rhair_mean} & \% & mean relative humidity\\
+\var{Iglob_MJ_m2} & MJ/m$^2$/day & accumulated outside solar radiation\\
+\var{Tot_PAR_mean} & $\mu$mol/m$^2$/s & mean total PAR inside\\
+\var{WC_slab1_mean}, \var{WC_slab2_mean} & \% & mean substrate water content\\
+\var{EC_slab1_mean} & dS/m & mean substrate EC\\
+\bottomrule
+\end{tabular}
+\caption{The eight features used for clustering.}\label{tab:feat}
+\end{table}
+
+K-Means and DBSCAN are distance-based, and the variables have very different scales (CO$_2$ is of the order of hundreds of ppm, temperature of tens of degrees). Each feature is therefore standardised, $z=(x-\bar{x})/s$, with the mean and standard deviation of the 153 days. The fitted scaler is saved because the application must scale a new day in exactly the same way. Figure~\ref{fig:scaling} illustrates the effect on the exploratory set of ten candidate features.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{before_after_scaling.png}
+\caption{Boxplots before and after standardisation (exploratory set of ten candidate features).}\label{fig:scaling}
+\end{figure}
+
+\subsection{Transactions for association rules}
+Apriori and FP-Growth need categorical items. Five variables are each split into three categories (Low, Medium, High) at the terciles of the season, so that each category holds exactly 51 days. Table~\ref{tab:bins} gives the boundaries. The categories are \emph{data-relative}: ``High radiation'' means the upper third of this season, not an agronomic threshold. Terciles can also produce narrow bands: the medium temperature band spans only $0.4^{\circ}$C.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l l c c c@{}}
+\toprule
+\textbf{Item prefix} & \textbf{Variable (unit)} & \textbf{Low} & \textbf{Medium} & \textbf{High}\\
+\midrule
+\var{Temp} & mean air temperature ($^{\circ}$C) & $\le 22.74$ & 22.74--23.12 & $>23.12$\\
+\var{Humidity} & mean air humidity (\%) & $\le 79.67$ & 79.67--86.95 & $>86.95$\\
+\var{Radiation} & solar radiation (MJ/m$^2$/day) & $\le 3.53$ & 3.53--15.75 & $>15.75$\\
+\var{Moisture} & substrate water content, slab 1 (\%) & $\le 83.45$ & 83.45--85.81 & $>85.81$\\
+\var{EC} & substrate EC, slab 1 (dS/m) & $\le 5.21$ & 5.21--5.62 & $>5.62$\\
+\midrule
+\var{Irr} & irrigation (L/m$^2$/day) & $\le 4.5$ & 4.5--6.2 & $>6.2$\\
+\bottomrule
+\end{tabular}
+\caption{Tercile boundaries. The irrigation categories contain 60, 45 and 48 days (Low, Medium, High) because of tied values.}\label{tab:bins}
+\end{table}
+
+One transaction is one day. Experiment~1 uses only the five environmental variables (15 possible items, 5 per day); Experiment~2 adds the irrigation category (18 items, 6 per day).
+
+% ================================================================== 5
+\section{Experiments and results}\label{sec:exp}
+
+All runs use \texttt{random\_state=42}. Software: Python, scikit-learn~\cite{pedregosa2011}, mlxtend~\cite{raschka2018}, pandas, matplotlib.
+
+\subsection{K-Means}
+\subsubsection{Number of clusters}
+$K$ was varied from 2 to 8 (Table~\ref{tab:kscan}, Figure~\ref{fig:elbow}). The silhouette is maximal at $K=3$ ($0.384$), the elbow of the inertia appears between $K=3$ and $K=4$, and $K=4$ is close in silhouette ($0.369$). We retain $K=3$, the best silhouette and the most readable partition.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}c r r@{}}
+\toprule
+$K$ & Inertia & Silhouette\\
+\midrule
+2 & 887.8 & 0.324\\
+\textbf{3} & \textbf{614.5} & \textbf{0.384}\\
+4 & 465.1 & 0.369\\
+5 & 394.3 & 0.329\\
+6 & 351.0 & 0.315\\
+7 & 312.0 & 0.306\\
+8 & 274.9 & 0.299\\
+\bottomrule
+\end{tabular}
+\caption{K-Means for different $K$ (20 restarts each).}\label{tab:kscan}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{kmeans_elbow_silhouette.png}
+\caption{Elbow method (left) and mean silhouette (right) for $K=2,\dots,8$.}\label{fig:elbow}
+\end{figure}
+
+\subsubsection{Clusters found}
+The three clusters contain 91, 51 and 11 days. Re-running with five other seeds gives exactly the same partition (adjusted Rand index $=1$), so the solution does not depend on the initialisation. Table~\ref{tab:kprof} gives the cluster averages, including irrigation and drainage, which were \emph{not} used to build the clusters. Figure~\ref{fig:heat} shows the standardised means, Figure~\ref{fig:pca} a PCA view and the time position of each cluster, and Figure~\ref{fig:box} the distribution of irrigation and drainage per cluster.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+ & \textbf{Cluster 0} & \textbf{Cluster 1} & \textbf{Cluster 2}\\
+\midrule
+Days & 91 & 51 & 11\\
+\var{Tair_mean} ($^{\circ}$C) & 22.85 & 23.28 & 20.06\\
+\var{Tair_max} ($^{\circ}$C) & 28.40 & 28.46 & 25.32\\
+\var{Rhair_mean} (\%) & 86.58 & 76.82 & 74.19\\
+\var{Iglob_MJ_m2} (MJ/m$^2$) & 5.03 & 22.02 & 2.00\\
+\var{Tot_PAR_mean} ($\mu$mol/m$^2$/s) & 189.82 & 294.97 & 152.93\\
+\var{WC_slab1_mean} (\%) & 83.83 & 86.50 & 92.52\\
+\var{WC_slab2_mean} (\%) & 82.02 & 82.97 & 93.80\\
+\var{EC_slab1_mean} (dS/m) & 5.36 & 5.81 & 5.15\\
+\midrule
+Irrigation (L/m$^2$/day) & 4.62 & 6.36 & 0.89\\
+Drainage (L/m$^2$/day) & 2.19 & 2.76 & 0.22\\
+Drainage / irrigation & 0.47 & 0.43 & 0.24\\
+\bottomrule
+\end{tabular}
+\caption{K-Means cluster averages. The last three rows were not used to form the clusters.}\label{tab:kprof}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{kmeans_heatmap.png}
+\caption{Mean standardised value of each feature per cluster.}\label{fig:heat}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{kmeans_pca_time.png}
+\caption{K-Means clusters in PCA space (the two components explain 38\,\% and 33\,\% of the variance) and cluster of each day over time.}\label{fig:pca}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{kmeans_irr_drain_box.png}
+\caption{Irrigation and drainage per K-Means cluster.}\label{fig:box}
+\end{figure}
+
+\paragraph{Interpretation.}
+\begin{itemize}[nosep]
+  \item \textbf{Cluster 0 --- dull, humid days (91 days, 30 December to 3 May):} low-to-average light, humid air, medium irrigation.
+  \item \textbf{Cluster 1 --- bright spring days (51 days, 21 March to 23 May):} high radiation, drier air, the highest irrigation of the season.
+  \item \textbf{Cluster 2 --- dark, wet-slab days (11 days; 20--29 December and 24 May):} very low light, cooler air, very wet substrate, almost no irrigation.
+\end{itemize}
+The clusters therefore mostly follow the winter-to-spring light gradient. Cluster 2 is small, and the presence of 24 May in it suggests an edge effect at the end of the sensor record, so it should be read as a tendency.
+
+\subsection{DBSCAN}
+DBSCAN was run on the same standardised features. The 5-distance plot (Figure~\ref{fig:kdist}) has its knee around $\varepsilon\approx 1.5$--$2.5$, and a grid of $\varepsilon\in\{1.2,1.5,1.8,2.0,2.5,3.0\}$ and $\mathrm{MinPts}\in\{4,5,6\}$ was explored (18 runs, Appendix~\ref{app:grid}). Many settings produce a single cluster. The silhouette computed without noise points is highest for $\varepsilon=2.0$, $\mathrm{MinPts}=5$ ($0.613$), which we retain.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{dbscan_kdistance.png}
+\caption{$k$-distance plot ($k=5$) of the standardised days.}\label{fig:kdist}
+\end{figure}
+
+With these settings DBSCAN finds two clusters of 136 and 5 days and labels 12 days as noise (Table~\ref{tab:dbprof}, Figure~\ref{fig:dbpca}). The noise days are 25--29 December, 8 January, 28 April and 20--24 May. In practice, DBSCAN separates \emph{one large dense group} from a handful of unusual days; the five-day cluster is a group of very dark days at the start of the season.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+ & \textbf{Noise ($-1$)} & \textbf{Cluster 0} & \textbf{Cluster 1}\\
+\midrule
+Days & 12 & 5 & 136\\
+\var{Tair_mean} ($^{\circ}$C) & 22.51 & 18.55 & 22.97\\
+\var{Rhair_mean} (\%) & 74.90 & 74.00 & 83.41\\
+\var{Iglob_MJ_m2} (MJ/m$^2$) & 9.76 & 0.98 & 10.89\\
+\var{WC_slab1_mean} (\%) & 92.21 & 93.08 & 84.46\\
+\var{EC_slab1_mean} (dS/m) & 6.02 & 4.97 & 5.47\\
+Irrigation (L/m$^2$/day) & 2.64 & 0.34 & 5.31\\
+Drainage (L/m$^2$/day) & 0.79 & 0.00 & 2.44\\
+\bottomrule
+\end{tabular}
+\caption{DBSCAN groups ($\varepsilon=2.0$, $\mathrm{MinPts}=5$); selected averages.}\label{tab:dbprof}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{dbscan_pca_time.png}
+\caption{DBSCAN labels in PCA space and over time ($-1$ = noise).}\label{fig:dbpca}
+\end{figure}
+
+\subsection{Apriori and FP-Growth}
+\subsubsection{Choice of the minimum support}
+If two items from different variables were independent, a pair of them would appear on about $1/3\times1/3\approx 11\,\%$ of days (17 days). A minimum support of $0.10$ (16 days) therefore keeps combinations at or above chance level. Table~\ref{tab:supp} shows why lower and higher values were not used.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}c c c X@{}}
+\toprule
+\textbf{min\_support} & \textbf{Minimum days} & \textbf{Itemsets} & \textbf{Comment}\\
+\midrule
+0.20 & 31 & 19 & too strict: almost only single items\\
+0.15 & 23 & 34 & still few patterns\\
+\textbf{0.10} & \textbf{16} & \textbf{79} & \textbf{chosen: good balance, patterns on enough days}\\
+0.07 & 11 & 136 & patterns rest on about 11 days: fragile\\
+0.05 & 8 & 204 & patterns rest on 8 days: mostly noise\\
+\bottomrule
+\end{tabularx}
+\caption{Effect of the minimum support (Experiment~1).}\label{tab:supp}
+\end{table}
+
+Rules are then filtered on lift and on the number of days. Environment-only rules are kept if lift $\ge 2$ and at least 15 days; rules with an irrigation result are kept if lift $\ge 1.4$ and at least 15 days (the lower bound is used because irrigation rules are weaker and each irrigation level has fewer days). A rule is labelled \emph{weak} (lift $<1.5$), \emph{moderate} (1.5 to 2) or \emph{strong} ($\ge 2$).
+
+\subsubsection{Apriori versus FP-Growth}
+Both algorithms returned exactly the same itemsets and rules in every test: 79 itemsets and 116 rules (lift $\ge 1.2$) in Experiment~1, and 120 itemsets and 232 rules in Experiment~2. Execution times were equivalent: 13.9~ms for Apriori and 13.5~ms for FP-Growth at $\mathrm{min\_support}=0.10$, and between 6 and 11~ms for both across all tested thresholds. With 153 transactions and 15 items the data are too small for the FP-tree to pay off; its advantage would appear on large databases.
+
+\subsubsection{Experiment 1: environment only}
+Of the 116 rules, 52 are strong (lift $\ge 2$, at least 15 days). Many are variations of the same few patterns, so they are not 116 independent findings. Table~\ref{tab:rules1} gives representative rules. Hot, dry days form a coherent group: every warm and dry day was also a high-radiation day (25 days, confidence 1.00).
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X r r r@{}}
+\toprule
+\textbf{Rule (if $\Rightarrow$ then)} & \textbf{Days} & \textbf{Confidence} & \textbf{Lift}\\
+\midrule
+\var{Moisture_High}, \var{Radiation_High} $\Rightarrow$ \var{EC_High}, \var{Humidity_Low} & 21 & 0.91 & 6.07\\
+\var{EC_High}, \var{Radiation_High} $\Rightarrow$ \var{Humidity_Low}, \var{Moisture_High} & 21 & 0.75 & 3.59\\
+\var{Humidity_Low}, \var{Temp_High} $\Rightarrow$ \var{Radiation_High} & 25 & 1.00 & 3.00\\
+\bottomrule
+\end{tabularx}
+\caption{Experiment 1: examples of strong environment rules.}\label{tab:rules1}
+\end{table}
+
+\subsubsection{Experiment 2: with irrigation}
+Adding the irrigation category gives 120 itemsets and 232 rules. Sixteen rules with an irrigation result and only environmental conditions pass the filter (Table~\ref{tab:rules2}).
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X r r r l@{}}
+\toprule
+\textbf{Rule (if $\Rightarrow$ then)} & \textbf{Days} & \textbf{Conf.} & \textbf{Lift} & \textbf{Strength}\\
+\midrule
+\var{Radiation_Low} $\Rightarrow$ \var{Irr_Low} & 41 & 0.80 & 2.05 & strong\\
+\var{Radiation_High} $\Rightarrow$ \var{Irr_High} & 32 & 0.63 & 2.00 & strong\\
+\var{Radiation_Low}, \var{Temp_Medium} $\Rightarrow$ \var{Irr_Low} & 20 & 0.95 & 2.43 & strong\\
+\var{Humidity_Low}, \var{Temp_High} $\Rightarrow$ \var{Irr_High} & 16 & 0.64 & 2.04 & strong\\
+\var{Temp_High} $\Rightarrow$ \var{Irr_High} & 27 & 0.53 & 1.69 & moderate\\
+\var{Radiation_Medium} $\Rightarrow$ \var{Irr_Medium} & 22 & 0.43 & 1.47 & weak\\
+\var{Humidity_High} $\Rightarrow$ \var{Irr_Medium} & 21 & 0.41 & 1.40 & weak\\
+\bottomrule
+\end{tabularx}
+\caption{Experiment 2: selected rules with an irrigation result.}\label{tab:rules2}
+\end{table}
+
+Solar radiation is the main signal: low radiation goes with low irrigation (41 of the 51 low-radiation days) and high radiation with high irrigation (32 of 51). Warm and dry days also go with high irrigation. Medium irrigation only has weak rules, which suggests a transition level without a distinct environmental signature. The highest lift (2.43) rests on only 20 days.
+
+\paragraph{Validation of the exported rules.} For all 68 exported rules (52 environment and 16 irrigation rules), support and confidence were recomputed directly from the transaction table; every value matches the exported file.
+
+% ================================================================== 6
+\section{Comparative study and choice of the best model}\label{sec:comp}
+
+\subsection{Side-by-side comparison}
+Table~\ref{tab:compare} summarises the four methods. The methods do not answer exactly the same question, so a single score cannot rank them; we compare them on explicit criteria.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X X X X@{}}
+\toprule
+ & \textbf{K-Means} & \textbf{DBSCAN} & \textbf{Apriori} & \textbf{FP-Growth}\\
+\midrule
+Question answered & which types of day exist? & which days are unusual? & which conditions co-occur with which irrigation? & same as Apriori\\
+Final setting & $K=3$ & $\varepsilon=2.0$, MinPts 5 & min support 0.10 & min support 0.10\\
+Main result & 91 / 51 / 11 days; silhouette 0.384 & 136 + 5 days, 12 noise days & 79 itemsets, 116 + 232 rules & identical to Apriori\\
+Treats every day & yes & no (noise) & --- & ---\\
+Strength & readable, stable to seeds, assigns all days & flags anomalies without choosing $K$ & explicit irrigation link with support, confidence, lift & same rules, scales better\\
+Weakness & small third cluster (11 days) & one dominant cluster; silhouette not comparable & thresholds are data-relative terciles & no gain on 153 days\\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of the four methods.}\label{tab:compare}
+\end{table}
+
+\subsection{Selection criteria}
+We judge the models on six criteria: (1) internal validity (silhouette, support/lift); (2) interpretability for a grower; (3) stability (random restarts, number of days behind each pattern); (4) usefulness for the stated goal (relation between conditions and irrigation); (5) ability to process a \emph{new} day in an application; and (6) robustness to the small sample.
+
+\paragraph{K-Means versus DBSCAN.} K-Means is preferred for describing the day types: it assigns every day, yields three groups with a clear reading, and is invariant to the random seed. The DBSCAN silhouette ($0.613$) is higher in appearance, but it is computed \emph{without} the noise days and on a partition of 136 and 5 days, so it cannot be compared with the K-Means value ($0.384$, all days). The two partitions are also weakly related (adjusted Rand index $0.142$ on non-noise days). DBSCAN is therefore kept for what it does best here: identifying unusual days.
+
+\paragraph{Apriori versus FP-Growth.} The two give identical rules, so the choice is operational. Apriori is simpler to explain; FP-Growth scales better. The exported rules come from FP-Growth.
+
+\paragraph{Clustering versus rules.} Both families lead to the same message. The brightest cluster (mean radiation $22.0\unit{MJ/m^2}$) received $6.4\unit{L/m^2}$ of irrigation per day, the dullest $4.6$ and the darkest $0.9$; in the rules, low radiation points to low irrigation and high radiation to high irrigation. This agreement between two different methods is the strongest evidence of the study.
+
+\subsection{Decision}
+\begin{itemize}[nosep]
+  \item \textbf{Best model for describing the greenhouse days: K-Means with $K=3$.}
+  \item \textbf{Best model for the question ``which irrigation accompanies which conditions'': the association rules} (exported from FP-Growth), because they state the irrigation outcome explicitly with support, confidence and lift.
+  \item \textbf{DBSCAN} complements them as an unusual-day detector.
+\end{itemize}
+The application therefore deploys the three together: the rules answer ``what irrigation was seen on similar days'', K-Means answers ``which kind of day is this'', and DBSCAN answers ``is this day unusual''.
+
+% ================================================================== 7
+\section{Deployment: the GreenHouse AI application}\label{sec:app}
+
+\subsection{Architecture}
+Nothing is trained in the application. The notebooks save the fitted objects and the application only applies them (Figure~\ref{fig:arch}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.0cm,
+  box/.style={rectangle,rounded corners=3pt,draw=forest,fill=leaf!10,minimum height=1.5cm,text width=3.0cm,align=center,font=\small},
+  arr/.style={-{Stealth[length=2.5mm]},thick,color=forest}]
+  \node[box] (nb) {Notebooks 01--04\\ cleaning, features, clustering, rules};
+  \node[box,right=of nb] (art) {Saved objects\\ scaler, K-Means, DBSCAN, tercile bounds, rules};
+  \node[box,right=of art] (eng) {\texttt{engine.py}\\ categorise, match rules, predict cluster};
+  \node[box,right=of eng] (ui) {\texttt{app.py}, \texttt{ui.py}\\ Streamlit interface};
+  \draw[arr] (nb)--(art); \draw[arr] (art)--(eng); \draw[arr] (eng)--(ui);
+\end{tikzpicture}
+\caption{Architecture of the application.}\label{fig:arch}
+\end{figure}
+
+\subsection{Handling a new sample}
+The user enters the daily values of one day: five main values (temperature, humidity, solar radiation, substrate water content, substrate EC) and three optional ones needed for the clusters (maximum temperature, PAR, second slab). The application then:
+\begin{enumerate}[nosep]
+  \item warns if a value lies outside the range seen in the data, because the results are unreliable there;
+  \item converts each main value to Low/Medium/High with the \emph{saved} tercile boundaries, and shows where the day falls on each variable;
+  \item selects the rules whose conditions are satisfied and shows, for each irrigation level, the best rule with its number of days, confidence, lift and strength;
+  \item scales the eight clustering features with the saved scaler and assigns the nearest K-Means cluster, with that cluster's typical irrigation and drainage;
+  \item labels the day with the DBSCAN rule (nearest core sample within $\varepsilon$ or noise) as ``typical'' or ``unusual''.
+\end{enumerate}
+
+\subsection{Pages}
+\begin{itemize}[nosep]
+  \item \textbf{Dashboard:} season averages, trends, irrigation levels, extreme days and the strongest rule per irrigation level (Figure~\ref{fig:appdash}).
+  \item \textbf{Analyze:} the new-sample workflow above (Figure~\ref{fig:appanalyze}).
+  \item \textbf{Patterns:} rule tables with filters on lift and days.
+  \item \textbf{Clusters:} PCA scatter, cluster profiles and the list of unusual days.
+  \item \textbf{History} (analyses of the session, CSV export) and \textbf{About}.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{app_dashboard.png}
+\caption{Dashboard page of the application.}\label{fig:appdash}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{app_analyze.png}
+\caption{Result of the Analyze page for an example bright day (rendering of the interface components).}\label{fig:appanalyze}
+\end{figure}
+
+\subsection{Testing}
+The application logic is separated from the interface and tested automatically: (i) categorising every training day with the saved boundaries reproduces the stored transactions; (ii) support and confidence of all exported rules match the data; (iii) entering each of the 153 training days as a new sample returns the cluster found in the clustering notebook and the same unusual-day flag as DBSCAN; (iv) an extreme sample is flagged as unusual; (v) the application still runs when the clustering files are absent.
+
+\subsection{Wording of the results}
+The interface speaks of ``irrigation seen on similar days'', shows how many days support each statement, and states that it gives history rather than advice. This follows directly from the scope of the study.
+
+% ================================================================== 8
+\section{Limitations and conclusion}\label{sec:concl}
+
+\subsection{Limitations}
+\begin{itemize}
+  \item \textbf{Associations, not causes.} Radiation going with irrigation is plausible, but the data alone do not show that radiation drives irrigation decisions, nor that the irrigation applied was optimal.
+  \item \textbf{Small, correlated sample.} 153 days from one greenhouse and one season, and neighbouring days are strongly correlated, so the effective sample is smaller than 153. Rules supported by 16 to 22 days are tendencies, not guarantees.
+  \item \textbf{Data-relative categories.} Low/Medium/High are terciles of this season, not agronomic thresholds, and a tercile band can be very narrow (medium temperature spans $0.4^{\circ}$C), so a small change of input can switch a rule on or off.
+  \item \textbf{Cluster 2 is small} (11 days, mostly late December), and one of its days is the last day of the sensor record. The stability of the partition under resampling of the days was not studied; only stability to random initialisation was (adjusted Rand index $=1$).
+  \item \textbf{DBSCAN} yields one dominant cluster here; its silhouette is not comparable with K-Means.
+  \item \textbf{Multiple testing.} Many rules are tested, so some pass the filters by chance; the report relies on the strongest and most repeated patterns.
+  \item \textbf{One team.} Only the Reference team was analysed; conclusions may not transfer to other greenhouses, crops or climates without validation.
+\end{itemize}
+
+\subsection{Conclusion}
+We turned five-minute greenhouse measurements into a clean daily table and applied four unsupervised methods. K-Means revealed three types of day that follow the light gradient from winter to spring, DBSCAN isolated twelve unusual days, and Apriori and FP-Growth (identical on this data) produced rules linking radiation and temperature to the irrigation level. Clustering and rules agree on the main message, which strengthens confidence in it, and the three models are deployed together in an application that never trains but applies the saved results to a new day.
+
+\subsection{Future work}
+Extend the analysis to the other teams and compare strategies; add further seasons to validate the rules; replace terciles by agronomically justified thresholds with growers; study cluster stability by resampling; and add time-aware features (previous-day irrigation, forecasts).
+
+% ================================================================== references
+\begin{thebibliography}{99}\small
+% NOTE: please double-check the bibliographic details of [1] before submission.
+\bibitem{hemming2020} S.~Hemming, F.~de~Zwart, A.~Elings, A.~Petropoulou, I.~Righini. Cherry tomato production in intelligent greenhouses---sensors and AI for control of climate, irrigation, crop yield, and quality. \emph{Sensors}, 20(22):6430, 2020.
+\bibitem{macqueen1967} J.~MacQueen. Some methods for classification and analysis of multivariate observations. In \emph{Proc.\ 5th Berkeley Symposium on Mathematical Statistics and Probability}, vol.~1, pp.~281--297, 1967.
+\bibitem{lloyd1982} S.~P.~Lloyd. Least squares quantization in PCM. \emph{IEEE Transactions on Information Theory}, 28(2):129--137, 1982.
+\bibitem{arthur2007} D.~Arthur, S.~Vassilvitskii. k-means++: the advantages of careful seeding. In \emph{Proc.\ ACM-SIAM SODA}, pp.~1027--1035, 2007.
+\bibitem{rousseeuw1987} P.~J.~Rousseeuw. Silhouettes: a graphical aid to the interpretation and validation of cluster analysis. \emph{Journal of Computational and Applied Mathematics}, 20:53--65, 1987.
+\bibitem{ester1996} M.~Ester, H.-P.~Kriegel, J.~Sander, X.~Xu. A density-based algorithm for discovering clusters in large spatial databases with noise. In \emph{Proc.\ KDD}, pp.~226--231, 1996.
+\bibitem{agrawal1994} R.~Agrawal, R.~Srikant. Fast algorithms for mining association rules. In \emph{Proc.\ VLDB}, pp.~487--499, 1994.
+\bibitem{han2000} J.~Han, J.~Pei, Y.~Yin. Mining frequent patterns without candidate generation. In \emph{Proc.\ ACM SIGMOD}, pp.~1--12, 2000.
+\bibitem{jolliffe2002} I.~T.~Jolliffe. \emph{Principal Component Analysis}, 2nd ed. Springer, 2002.
+\bibitem{pedregosa2011} F.~Pedregosa et al. Scikit-learn: machine learning in Python. \emph{Journal of Machine Learning Research}, 12:2825--2830, 2011.
+\bibitem{raschka2018} S.~Raschka. MLxtend: providing machine learning and data science utilities and extensions to Python's scientific computing stack. \emph{Journal of Open Source Software}, 3(24):638, 2018.
+\end{thebibliography}
+
+% ================================================================== appendices
+\appendix
+\section{Full DBSCAN grid}\label{app:grid}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}c c c c c@{}}
+\toprule
+$\varepsilon$ & MinPts & Clusters & Noise days & Silhouette (without noise)\\
+\midrule
+1.2 & 4 & 2 & 23 & 0.281\\
+1.2 & 5 & 3 & 29 & 0.231\\
+1.2 & 6 & 2 & 33 & 0.242\\
+1.5 & 4 & 2 & 12 & 0.466\\
+1.5 & 5 & 1 & 17 & ---\\
+1.5 & 6 & 1 & 17 & ---\\
+1.8 & 4 & 3 & 8 & 0.463\\
+1.8 & 5 & 1 & 17 & ---\\
+1.8 & 6 & 1 & 17 & ---\\
+2.0 & 4 & 2 & 7 & 0.541\\
+\textbf{2.0} & \textbf{5} & \textbf{2} & \textbf{12} & \textbf{0.613}\\
+2.0 & 6 & 1 & 17 & ---\\
+2.5 & 4 & 2 & 3 & 0.504\\
+2.5 & 5 & 2 & 4 & 0.510\\
+2.5 & 6 & 2 & 5 & 0.528\\
+3.0 & 4 & 1 & 1 & ---\\
+3.0 & 5 & 1 & 1 & ---\\
+3.0 & 6 & 1 & 1 & ---\\
+\bottomrule
+\end{tabular}
+\caption{DBSCAN grid. The silhouette is undefined with a single cluster. Because it is computed without noise points, selecting by silhouette favours settings that discard many days; the chosen setting was also checked for readability.}
+\end{table}
+
+\section{Reproducibility and project structure}\label{app:repro}
+The notebooks are run from the project root, in order. Raw data are never edited.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Notebook} & \textbf{Role}\\
+\midrule
+\texttt{01\_Data\_Preprocessing} & loading, cleaning, daily aggregation, before/after plots\\
+\texttt{02\_Features} & feature exploration, terciles, one-hot transactions\\
+\texttt{03\_Clustering} & K-Means, DBSCAN, comparison, saves the models\\
+\texttt{04\_Association} & Apriori, FP-Growth, rule filtering and export\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{verbatim}
+ML_Mini_Project/
+  data/raw/         challenge files (Weather, Reference)
+  data/processed/   cleaned tables
+  models/           scaler, K-Means, DBSCAN, cluster names
+  results/          plots, clustering outputs, association rules
+  app/              Streamlit application and tests
+  report/           this report
+\end{verbatim}
+
+Running the application: \texttt{cd app}, \texttt{pip install -r requirements.txt}, \texttt{streamlit run app.py}.
+
+\end{document}

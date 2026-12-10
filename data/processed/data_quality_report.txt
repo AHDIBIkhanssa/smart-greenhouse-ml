@@ -1,0 +1,12 @@
+[load] Weather: (47809, 11)
+[load] Climate: (47809, 50)
+[load] Grodan: (47809, 7)
+[load] Resources: (166, 7)
+[faults] Rhair: 3 values outside [0,100] -> NaN
+[faults] CO2air: 2 values outside [200,2000] -> NaN
+[faults] Tair: 2 values outside [5,45] -> NaN
+[faults] pH_drain_PC: 5 values outside [3,9] -> NaN
+[missing] short gaps (<=15 min) interpolated; longer gaps left as NaN
+[merge] (166, 40), duplicate dates: 0
+[final] (153, 40), 2019-12-20 -> 2020-05-24
+[check] corr(Cum_irr_max, Irr) = 0.992
