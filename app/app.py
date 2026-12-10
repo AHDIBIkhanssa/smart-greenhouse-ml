@@ -79,12 +79,22 @@ def page_dashboard():
                  zip(["Low", "Medium", "High"], E.IRR_ITEMS, ["#9ED8B6", "#3FB07A", "#146B49"])]
         body = ui.donut(parts, str(N), "days") + '<div class="sub" style="margin-top:12px">Irrigation in L/m²/day. Levels are thirds of this season, not agronomic targets.</div>'
         st.markdown(ui.card("Historical irrigation levels", "How many days fell in each level", body), unsafe_allow_html=True)
+<<<<<<< HEAD
         hl = ui.highlights([
             ("thermo", "#E8833A", "Warmest day", f"{t.max():.1f} °C", f"{t.idxmax():%b %d}"),
             ("drop", "#2D8FD5", "Most humid day", f"{hu.max():.0f} %", f"{hu.idxmax():%b %d}"),
             ("sun", "#E0A21B", "Sunniest day", f"{rad.max():.1f} MJ/m²", f"{rad.idxmax():%b %d}"),
             ("sprout", "#1E8E5A", "Most irrigation", f"{RAW['Irr'].max():.1f} L/m²", f"{RAW['Irr'].idxmax():%b %d}")])
         st.markdown(ui.card("Season highlights", "Extreme days in the data", hl), unsafe_allow_html=True)
+=======
+        d = lambda s, f: f"{f(s):%b %d}"
+        hl = ui.extremes([
+            ("thermo", "#E8833A", ("Warmest day", f"{t.max():.1f} °C", d(t, pd.Series.idxmax)), ("Coldest day", f"{t.min():.1f} °C", d(t, pd.Series.idxmin))),
+            ("drop", "#2D8FD5", ("Most humid day", f"{hu.max():.0f} %", d(hu, pd.Series.idxmax)), ("Least humid day", f"{hu.min():.0f} %", d(hu, pd.Series.idxmin))),
+            ("sun", "#E0A21B", ("Sunniest day", f"{rad.max():.1f} MJ/m²", d(rad, pd.Series.idxmax)), ("Darkest day", f"{rad.min():.1f} MJ/m²", d(rad, pd.Series.idxmin))),
+            ("sprout", "#1E8E5A", ("Most irrigation", f"{RAW['Irr'].max():.1f} L/m²", d(RAW["Irr"], pd.Series.idxmax)), ("Least irrigation", f"{RAW['Irr'].min():.1f} L/m²", d(RAW["Irr"], pd.Series.idxmin)))])
+        st.markdown(ui.card("Season highlights", "Highest and lowest day of the season", hl), unsafe_allow_html=True)
+>>>>>>> 6c7d2b8 (Smart Greenhouse ML mini project - first version)
 
     st.markdown(ui.h('<h3 style="margin:10px 0 2px 0;font-weight:800">Strongest irrigation patterns</h3>'
                      '<p style="color:#5B7565;margin:0 0 10px 0">The best rule found for each irrigation level.</p>'), unsafe_allow_html=True)

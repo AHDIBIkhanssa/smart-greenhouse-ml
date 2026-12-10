@@ -379,3 +379,19 @@ def brand_bar(n_days: int, start, end) -> str:
              f'<div><div style="font-size:1.3rem;font-weight:800;line-height:1.1;color:#fff">GreenHouse AI</div><div style="font-size:.8rem;opacity:.75;color:#fff">Pattern explorer</div></div></div>'
              f'<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="gh-pill" style="margin:0">{n_days} days</span>'
              f'<span class="gh-pill" style="margin:0">{start:%b %Y} to {end:%b %Y}</span><span class="gh-pill" style="margin:0">Reference team</span></div></div>')
+<<<<<<< HEAD
+=======
+
+
+def extremes(rows: list[tuple]) -> str:
+    """One row per variable with its highest and lowest day.
+    rows: (icon, colour, (label, value, date) for the highest, (label, value, date) for the lowest)"""
+    def block(lab, val, d):
+        return (f'<div style="flex:1;min-width:0"><div style="font-size:.8rem;color:#5B7565">{lab}</div>'
+                f'<div style="font-weight:800">{val}</div><div style="color:#7A9285;font-size:.78rem">{d}</div></div>')
+    items = "".join(
+        f'<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px dashed #E0ECE4">'
+        f'<div style="width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:{_tint(c, .14)};display:flex;align-items:center;justify-content:center">{icon(i, c, 21)}</div>'
+        f'{block(*hi)}{block(*lo)}</div>' for i, c, hi, lo in rows)
+    return h(items)
+>>>>>>> 6c7d2b8 (Smart Greenhouse ML mini project - first version)
